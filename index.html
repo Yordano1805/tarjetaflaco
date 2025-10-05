@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carta de Cumpleaños Interactiva</title>
+<style>
+    body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Arial, sans-serif;
+        background: #ff9a9e;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        position: relative;
+    }
+
+    #card {
+        position: absolute;
+        z-index: 10;
+        text-align: center;
+        padding: 50px;
+        background: rgba(255,255,255,0.9);
+        border-radius: 20px;
+        box-shadow: 0 0 30px rgba(0,0,0,0.3);
+    }
+
+    #touchButton {
+        width: 130px;
+        height: 130px;
+        border-radius: 50%;
+        border: none;
+        background-color: #ff4081;
+        color: white;
+        font-size: 18px;
+        cursor: pointer;
+        transition: transform 0.2s;
+    }
+
+    #touchButton:hover {
+        transform: scale(1.1);
+    }
+
+    #message {
+        display: none;
+        margin-top: 20px;
+    }
+
+    #message h1 {
+        font-size: 2.8em;
+        color: #ff4081;
+        text-shadow: 0 0 10px #fff, 0 0 20px #ff4081, 0 0 30px #ff66b3;
+        animation: glow 1.5s infinite alternate;
+    }
+
+    @keyframes glow {
+        from { text-shadow: 0 0 5px #fff, 0 0 10px #ff4081; }
+        to { text-shadow: 0 0 15px #fff, 0 0 25px #ff4081, 0 0 35px #ff66b3; }
+    }
+
+    #message img {
+        width: 300px;
+        border-radius: 15px;
+        margin-top: 20px;
+    }
+
+    canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 1;
+    }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div id="card">
+    <button id="touchButton">Touch Me</button>
+    <div id="message">
+        <h1>Feliz Cumpleaños Flako 🎉</h1>
+        <img src="img.jpg" alt="Imagen de cumpleaños">
+    </div>
+</div>
+
+<audio id="melody" src="melodia.mp3"></audio>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const melody = document.getElementById('melody');
+const button = document.getElementById('touchButton');
+const message = document.getElementById('message');
+
+let confettiArray = [];
+let balloonsArray = [];
+let animationStarted = false;
+
+// Colores aleatorios
+function randomColor() {
+    const colors = ['#ff4d4d','#ffcc00','#33ccff','#ff66b3','#66ff66','#ff9966','#cc33ff','#00ffff','#ff3399'];
+    return colors[Math.floor(Math.random() * colors.length)];
+}
+
+// Confeti
+class Confetti {
+    constructor(x,y){
+        this.x = x;
+        this.y = y;
+        this.size = Math.random()*8 + 4;
+        this.color = randomColor();
+        this.shape = ['circle','triangle','star'][Math.floor(Math.random()*3)];
+        this.angle = Math.random()*360;
+        this.speedY = Math.random()*3 + 2;
+        this.speedX = Math.random()*2 - 1;
+        this.rotationSpeed = Math.random()*0.1-0.05;
+    }
+
+    draw(){
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+        ctx.fillStyle = this.color;
+
+        if(this.shape==='circle'){
+            ctx.beginPath();
+            ctx.arc(0,0,this.size/2,0,Math.PI*2);
+            ctx.fill();
+        } else if(this.shape==='triangle'){
+            ctx.beginPath();
+            ctx.moveTo(0,-this.size/2);
+            ctx.lineTo(-this.size/2,this.size/2);
+            ctx.lineTo(this.size/2,this.size/2);
+            ctx.closePath();
+            ctx.fill();
+        } else if(this.shape==='star'){
+            ctx.beginPath();
+            for(let i=0;i<5;i++){
+                ctx.lineTo(0, -this.size/2);
+                ctx.rotate(Math.PI/5);
+                ctx.lineTo(0, -this.size/4);
+                ctx.rotate(Math.PI/5);
+            }
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
+    update(){
+        this.y += this.speedY;
+        this.x += this.speedX;
+        this.angle += this.rotationSpeed;
+    }
+}
+
+// Globos
+class Balloon {
+    constructor(){
+        this.x = Math.random() * canvas.width;
+        this.y = canvas.height + Math.random()*100;
+        this.size = 30 + Math.random()*40;
+        this.color = randomColor();
+        this.speedY = 1 + Math.random()*2;
+        this.angle = Math.random()*360;
+        this.rotationSpeed = Math.random()*0.02-0.01;
+        this.swing = Math.random()*2-1;
+    }
+
+    draw(){
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.ellipse(0,0,this.size,this.size*1.4,0,0,2*Math.PI);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    update(){
+        this.y -= this.speedY;
+        this.x += this.swing;
+        this.angle += this.rotationSpeed;
+    }
+
+    isClicked(mouseX, mouseY){
+        const dx = mouseX - this.x;
+        const dy = mouseY - this.y;
+        return Math.sqrt(dx*dx + dy*dy) < this.size*1.4;
+    }
+}
+
+function animate(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Fondo dinámico
+    const gradient = ctx.createLinearGradient(0,0,canvas.width,canvas.height);
+    gradient.addColorStop(0,'#ffb347');
+    gradient.addColorStop(0.5,'#ffcc33');
+    gradient.addColorStop(1,'#33ccff');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    confettiArray.forEach((c,i)=>{
+        c.update();
+        c.draw();
+        if(c.y>canvas.height+20) confettiArray.splice(i,1);
+    });
+
+    balloonsArray.forEach((b,i)=>{
+        b.update();
+        b.draw();
+        if(b.y < -100) balloonsArray.splice(i,1);
+    });
+
+    requestAnimationFrame(animate);
+}
+
+// Evento botón
+button.addEventListener('click',()=>{
+    message.style.display='block';
+    melody.play();
+    animationStarted=true;
+
+    // Generar confeti inicial
+    for(let i=0;i<200;i++){
+        setTimeout(()=>confettiArray.push(new Confetti(canvas.width/2,canvas.height/2)),i*10);
+    }
+
+    // Generar globos contínuos
+    setInterval(()=>balloonsArray.push(new Balloon()),400);
+
+    if(animationStarted){
+        animate();
+    }
+});
+
+// Explosión de globos al hacer clic
+canvas.addEventListener('click',(e)=>{
+    const rect = canvas.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    balloonsArray.forEach((b,i)=>{
+        if(b.isClicked(mouseX,mouseY)){
+            // Explosión de confeti en la posición del globo
+            for(let j=0;j<20;j++){
+                confettiArray.push(new Confetti(b.x, b.y));
+            }
+            balloonsArray.splice(i,1); // eliminar globo
+        }
+    });
+});
+
+// Ajuste canvas al redimensionar
+window.addEventListener('resize',()=>{
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+</script>
+
+</body>
+</html>
